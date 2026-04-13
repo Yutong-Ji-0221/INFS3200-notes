@@ -1,0 +1,1446 @@
+\documentclass[12pt ]{article}
+\usepackage{inputenc}
+\usepackage{amssymb}
+\usepackage{geometry}
+\usepackage{sectsty}
+\usepackage{xcolor}
+\usepackage{mathtools} 
+\usepackage{bbm}
+\usepackage{tikz}
+\usepackage{makecell}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{pythonhighlight}
+\usepackage{forest}
+\usepackage{hyperref}
+\graphicspath{ {./images/} }
+\usepackage[linesnumbered,ruled]{algorithm2e}
+
+\geometry{
+ a4paper,
+ total={170mm,257mm},
+ left=20mm,
+ top=20mm,
+ }
+ 
+ \title{INFS3200}
+\author{Yutong Ji}
+\date{Mar  2023}
+
+\begin{document}
+
+\maketitle
+
+\section{Distributed Database}
+\textit{Distributed computing system definition: } \\
+A number of (design, sharing, and execution) autonomous (each node/site can operate independently) processing elements, not necessarily homogenous (homogeneous: every site runs the same type of DBMS), that are interconnected by a computer network and that cooperate in performing their assigned tasks.\\
+
+\noindent \textit{Why distributed?}
+\begin{itemize}
+\item Corresponds to the organisational structure of distributed enterprise such as physically distributed companies, E-commerce companies with different geographical centres, supply chain management and so forth
+\item Economic benefits: easy to manage (local autonomy), able to share, more computing power (processing efficiency and minimising transmission costs)
+\end{itemize}
+\textit{What makes a DDB?}\\
+For a DDB, it should at least satisfies those conditions:
+\begin{itemize}
+\item connections of database nodes (also called sites - multiple computers) over a computer network
+\item logical interrelation of the connected database 
+\item possible absence of homogeneity among connected nodes
+\end{itemize}
+\subsection{Benefits of DDBMS}
+\textit{Transparency: }\\
+Transparency is an idea of hiding implantation details from end user. Highly transparency systems offer a lot of flexibility to the end user, since it requires little or no awareness of underlying details on their part.\\
+
+\noindent \textit{Reliability and Availability:}\\
+Reliability is broadly defined as the probability that a system is running at a certain time point, whereas availability is the probability that the system is continuously available during a time interval. Intuitively, faults (cause of an error), errors (subset of system states that causes failure), and failures highly associated with them. \\
+
+\noindent Resources are more available in a reliable system. Moreover, replicated components eliminate single point of failure, for example, failure of a single site or communication link should not bring down the entire system. \\
+
+\noindent \textit{Improved performance:}\\
+A distributed DBMS fragments the database by keeping the data closer to where it is needed most, where \textbf{data localisation} reduces that contention for CPU and I/O services, meanwhile reduces access delays involved in wide area network (communication overhead). Moreover, interquery( several different queries execute concurrently on multiple processors to improve the overall throughput of the system) and intraquery(defines the execution of a single query in parallel on multiple processors and disks) parallelism can be achieved by executing multiple queries at different sites, or breaking up a query into a number of subqueries that execute parallel.\\
+
+\noindent \textit{Easier expansion via scalability	:}\\
+It is much easier in distributed database than centralised database system to add more data, increasing database sizes and add more nodes (sites).
+\begin{itemize}
+\item Scale-Up: upgrading with larger storage or supercomputers 
+\item Scale-Out: adding more computing processor nodes, memory, and storage nodes to the network
+\end{itemize}
+ 
+ \subsection{Well, when to use distributions?}
+ Distribution is expensive to manage, so if you want to control the whole system, centralisation is the way to go, however distribution is still a plausible way to handle high data volumes and data accesses. On the other hand, if you do not want to control the whole system, you should go with distribution such as localised data access, mobile computing, systems controlled by organisational units. 
+
+\subsection{DDB design}
+There are a fair amount of factors we need to consider when design DDB:
+\begin{itemize}
+\item network
+\item distribution of nodes
+\item distribution of application software
+\item distribution of data
+\end{itemize}
+We have two general approach:
+\begin{enumerate}
+\item top-down: it is a design approach, we are gonna starting with the design of GCS (global conceptual schema), then consider data fragmentation and allocation, finally design the component of the data base.
+\item bottom-up: it is a integration approach, we are gonna integrate pre-exisiting LCS (local) into GCS for example, design views and external schemas, where local system will most likely to be heterogeneous (diverse). Moreover, there are many business problems with integration and interoperability.
+\end{enumerate}
+Meanwhile there also are challenges in the middle of DDB design, how do we split data? (If we do not do the fragmentation smart, system will suffer performance degradation - highly cost on joins and unions. Where should each fragment go? (Semantic integrity control - dependency)\\
+
+\noindent \textit{Horizontal fragmentation (shard):}\\
+Subset of the tuples in the relation - it divides a relation horizontally by groups rows to create subsets. Then those subsets can be assigned to different sites in the distributed system. However, HF should not only ensure it is a subsets, but also needs to meet CDR:
+\begin{itemize}
+\item Completeness
+\item Disjointness
+\item Reconstration
+\end{itemize}
+To ensure the completeness and disjointness: 
+\begin{enumerate}
+\item use simple condition to split
+\item use minterm predicates to automatically generate predicates, where firstly, we define some simple predicates like $\{<, >, =,...\}$, then set up multiple Ms where $M_{i} = p^{*}_{1} \cap  p^{*}_{2} \cap \dots \cap  p^{*}_{n}$ - so call minterm predicates (a conjunction of predicate and its negated predicate, specially $p^{*}_{i} = p_{1} \lor \neg  p_{1}$), thus there are $2^n$ predicated in total. Next, after eliminating useless ones we have a M set $\{M_{1}, M_{2}, \dots M_{n}\}$. Therefore, each of them is gonna be a fragment.
+\item use semi-join - partition a relation based on selected condition.
+\end{enumerate}
+
+\noindent \textit{Vertical fragmentation:}\\
+Similarly with HF, however for VF it divides the relation vertically, where each fragment contain some columns in the relation. It has to satisfy: completeness and disjointness, however purely disjointness does not guarantee reconstruction so that it is better that we included each fragment with the primary key.\\
+
+\noindent \textit{Replication:}\\
+One way to distribute a database is actually to copy some or all data possibly several times and each copy stored at a different node in the network. Fragment can be replicated too:
+\begin{itemize}
+\item Full replication: the whole database is at every site
+\item Partial replication: some fragments may be replicated
+\item No replication: each fragment is store at exactly one site
+\end{itemize}
+No matter what replication methods you use, all copies of replicated fragment must be update in a single transaction to maintain atomicity and consistency. There is no such replication is better than the others, generally speaking, but they have trade-offs - the more fragments replicated, the best performance on read-only queries and the more effort to update.\\
+Therefore, the best placement of fragments should achieve:
+\begin{itemize}
+\item minimise query response time
+\item maximise system throughput
+\item minimise costs, such as storing, updating, and communication
+\end{itemize}
+On the other hand, placement of fragments also subject to available storage, available bandwidth, power, response time and so forth.\\
+
+\noindent Moreover, another important concept is single source of truth. A single source of truth refers to the concept of maintaining a single, authoritative source for each piece of data within the system. In other words, each piece of data should have a unique and consistent value across all nodes in the distributed system. Achieving a single source of truth in a DDBMS is important for ensuring data consistency, accuracy, and integrity.
+
+\section{Distributed Query Processing}
+The main function of a relational query processor is to transform a high-level query into an equivalent lower-level query. The transformation must achieve both correctness and efficiency. Since each equivalent execution strategy can lead to very different consumptions of computer recourses, the main difficulty is to select the execution strategy that minimises resource consumption.
+\subsection{Layers of Query Processing}
+The problem of query processing itself can be decomposed into several subproblems where corresponding to various layers.\\
+\begin{center}
+\includegraphics[width=10cm,height=10cm,keepaspectratio]{query_process_layers}
+\end{center}
+Overall: the first three layers map the input query into an optimised distribution query execution plan, where they perform query decomposition, data localisation and global query optimisation. Specifically, query decomposition and data localisation correspond to query rewriting. Moreover, the forth layer performs distributed query execution by executing the plans and returns the answer to the query. 
+\subsection{Query Decomposition}
+It is what the first layer do - decompose the calculus query into an algebraic query on global relations (the information for the transformation is found in the global conceptual schema). Specifically, it can be viewed as four successive steps:
+\begin{enumerate}
+\item Normalisation: convert the query to its standard form that is suitable for subsequent manipulation
+\item Analysis: the normalised query is analysed semantically so that incorrect queries are detected (by using query graph or connection graph) and rejected as early as possible.
+\item Simplification: the correct query is simplified by eliminating redundant predicates
+\item Rewriting: the calculus query is restructured as an algebraic query to generate a somewhat good algebraic query QEP. Note that, this reconstructed query is generally far from providing an optimal execution, since the information about data distribution and fragment allocation is not used at this layer
+\end{enumerate}
+\subsection{Data Localisation for Global QEP}
+So now in this layer, we received the somewhat good algebraic query QEP from the last layer; we want to output the localised queries. The main role of this second layer is to localise the query's data using data distribution information in the fragment schema. Specifically, this layer determines which fragments are involved in the query and transforms the distributed query into a query fragments. In general, there are two steps to achieve this:
+\begin{enumerate}
+\item use fragments to replace relations in the query
+\item simplify and restructure to get another somewhat good query
+\end{enumerate}
+\subsubsection{Reduction for primary HF}
+The goal of reduction of queries on horizontal fragmented relations consists primarily of determining, after reconstructing the subtrees. Removing the thing that will produce empty relations. Specifically, horizontal fragments can be reduced by simplifying both selection and join operations.\\
+
+Reduction with selection: deleting unnecessary $\cup$, so suppose we have a relation R that has been horizontally fragmented as $R_{1}, R_{2}, \dots, R_{n}$
+\begin{equation}
+\sigma_{p_{i}}(R_{j}) = \varnothing, \text{ if }\forall x \in R: \neg(p_{i}(x) \cap p_{j}(x))
+\end{equation}
+Reduction with join: distributing joins over the unions and eliminating useless joins.
+\begin{equation}
+(R_{1} \cup R_{2}) \bowtie S = (R_{1} \bowtie S) \cup (R_{2} \bowtie S)
+\end{equation}
+Example:
+\begin{align*}
+&(EMP_{1} \cup EMP_{2} \cup EMP_{3}) \bowtie (ASG_{1} \cup ASG_{2})\\
+&= (EMP_{1} \bowtie ASG_{1}) \cup (EMP_{1} \bowtie ASG_{2}) \cup (EMP_{2} \bowtie ASG_{1}) \\
+&\cup (EMP_{2} \bowtie ASG_{2}) \cup (EMP_{3} \bowtie ASG_{1}) \cup (EMP_{3} \bowtie ASG_{2})\\
+&= (EMP_{1} \bowtie ASG_{1}) \cup (EMP_{2} \bowtie ASG_{2}) \cup (EMP_{3} \bowtie ASG_{2})
+\end{align*}
+\subsubsection{Reduction for VF}
+Similar to horizontal fragmentation, queries on vertical fragments can be reduced by determining the useless intermediate relations and removing the subtrees that produce them. \\
+Suppose that in a relation R, defined over attributes $A = \{A_{1}, \dots A_{n}\}$ which has been fragmented as $R_{i} = \Pi_{A'}(R)$, $A' \subseteq A$.
+\begin{equation}
+\Pi_{D,K}(R_{i}) \text{ is useless if the set of projection attributed D is not in }A'
+\end{equation}
+\subsection{Global Query Optimisation}
+The input to this third layer is an algebraic query on fragments. The goal is to find an execution strategy for the query which is close to optimal including communication operators that minimise a cost function (defined in time unit such as disk I/Os, buffer space, CPU cost ...), distributed join processing (bushy vs linear trees), decision on use of semi-joins. There are two types of optimisers:
+\begin{itemize}
+\item Cost model based: exhaustive search and evaluation on all participating data and system components. This model estimates the cost of executing each possible query plan and selects the plan with the lowest cost. It is optimal, but it is hard to have all system performance data required by cost models.
+\item Rule base: a set of rules or heuristics is defined that dictate how queries are optimised. These rules can be based on various factors, such as the availability of indexes, the size of the tables, the join order, selection/projection first, and the use of aggregate functions. The rules are defined by the database administrator or developer and are specific to the database system and workload. Therefore, it is not optimal.
+\end{itemize}
+A query optimiser, the software module that performs query optimisation usually contains three components: search space, cost model and search strategy. 
+\subsubsection{search space/solution space}
+In general, query execution plans are operator tress, which define the order of how operations are executed. So, for a given query, the search space can be defined as the set of equivalent operator tress (join trees are useful, since join or cartesian product have the most effect on performance) that can be produced using transformation rules. Intuitively, more complex queries produce more equivalent operator trees. The total number of join trees that can be produced by applying commutativity and associativity is $\mathcal{O}(N!)$, for N relations.\\
+
+\noindent Moreover, large search space leads to optimisation time prohibitive so that the optimiser usually restrict the size of the search space.
+\begin{itemize}
+\item using heuristic: perform selection/projection whenever possible when accessing base relations, avoid cartesian product that are no necessary
+\item restrict the shape of the join tree: there are two kinds of join trees. A linear tree ($\mathcal{O}(2^N)$) is a query execution plan that uses a single sequence of subqueries to execute a query; whereas a bushy tree ($\mathcal{O}(N\times M)$) is a query execution plan that uses multiple parallel branches of subqueries to execute a query.\begin{center}\includegraphics[width=10cm,height=10cm,keepaspectratio]{join_trees}\end{center}
+\end{itemize}
+The choice between a bushy tree and a linear tree depends on the specific characteristics of the query and the distributed database system. Bushy trees are generally better for complex queries that involve multiple tables or complex join conditions, while linear trees are better for simple queries that involve only a few tables or simple join conditions.
+\subsubsection{search strategy vs solution space}
+Search strategy (exhaustive search, greedy search, and dynamic programming) and solution space (a subspace of search space with algebra expressions to further restrict the search space involving cost functions and search algorithm) are two related but distinct concepts in query optimisation for DDBMS. The search strategy determines how the optimiser explores the solution space to find the optimal query execution plan, while the solution space represents the set of all possible plans that could be generated for a given query.
+\subsubsection{cost model}
+The cost of a distributed execution strategy can be expressed with respect to either the total cost or response time.
+\begin{itemize}
+\item total cost: aim to reduce each cost (in terms of time) component individually, and it do as little as possible. The factors for total cost:
+\begin{equation}
+total_{cost} = CPU_{cost} + I/O_{cost} + communication_{cost}
+\end{equation}
+Where,\\ CPU cost = unit instruction cost $\times$ number of data items\\
+I/O cost = unit disk I/O cost $\times$ number of disk I/Os\\
+Communication cost = message initiation time $\times$ \# messages + transmission time $\times$ \#bytes\\
+\item response time: do as many things as possible in parallel - may increase total time because of increased total activity.
+\begin{equation}
+Response_{time} = CPU_{time} + I/O_{time} + communication_{time}
+\end{equation}
+Example:\\
+Suppose that we only consider communication cost in this case:
+\begin{center}\includegraphics[width=10cm,height=10cm,keepaspectratio]{data_transfer_example}\end{center}
+Total cost = 2 $\times$ message initialisation time + unit transmission time $\times$ (x+y)\\
+Response time = max\{message initialisation time + unit transmission time $\times$ x, message initialisation time + unit transmission time $\times$ y\}
+\end{itemize}
+\subsection{Local Optimisation with Semi-Join}
+Local optimisation can be perform independently with/without central control information. Note that a single site or serial sites may participate in local optimisation so that we can use semi-join to minimise the network data transmissions. The major reason is because that semi-join can save the transfer cost, with foreign key linkage, transfer only key is enough instead of all tuples. The algorithm between inner-join and semi-join can be expressed as:\\
+Suppose (under vertical fragmentation) at site1 we want to find all records that meets a certain condition:\\
+Inner join:
+\begin{enumerate}
+\item Site2: sends all data into site1
+\item Site1: compute the join
+\end{enumerate}
+Semi join:
+\begin{enumerate}
+\item Site1: projects the key column
+\item Send step1 to to site2
+\item Site2: compute the join
+\item Site2: send the result to site1
+\end{enumerate}
+\section{DDB Transaction Management}
+The global and local transaction management software modules, along with the concurrency control and recovery manager of a DDBMS, collectively guarantee the ACID properties of transactions.
+\subsection{Transactions}
+The transaction in database is a logical unit of database processing or a sequence of read/write operations treated as one atomic unit. A transaction processing system is a large databases with multiple users executing many concurrent database transactions, so importantly, it should guarantee the ACID properties.
+\begin{itemize}
+\item Atomicity: A sequence of database operations that are either performed entirely or are not performed at all - "all or nothing" property. Moreover, there are two types of failures that a transaction itself may fail. One of them is due to input data errors, deadlocks or other factors. Maintaining atomicity for those types of failure is commonly called the \textit{transaction recovery.} On the other hand, the second failure is caused by system crashes such as media failures, processor failures, power outages and so on. Maintaining atomicity in this case is called \textit{crash recovery.}
+\item Consistency: A transaction must transform the database from one consistent state to another consistent state. The highest degree (degree 3) of consistency is that \begin{enumerate} \item does not overwrite dirty data of other transactions \item does not commit any writes until it completes all it writes \item does not read dirty data from other transactions \item other transactions do not dirty any data read by current (this) transaction before it completes \end{enumerate}
+\item Isolation: Transactions execute independently of one another. The partial effects of incomplete transactions should not be visible to other transactions. In other words, an executing transaction cannot reveal its results to other concurrent transactions before its commitment.
+\item Durability: The effects of a committed transaction are permanently recorded and must not be lost because of a subsequent failure.
+\end{itemize}
+\subsection{Concurrency Control}
+Concurrency control deals with the isolation and consistency properties of transactions. In a DDBMS, multiple transactions can be executed concurrently, and each transaction can access and modify data at different locations. However, concurrent execution of transactions can lead to conflicts when two or more transactions attempt to access or modify the same data simultaneously. These conflicts can result in inconsistent data and incorrect results.\\
+
+\noindent \textit{Schedule}\\
+A schedule is the order of execution of operations from various transactions. Specifically, schedules consider read-item, write-item, commit and abort operations only and the order of operation to be a total order (a sequence of operations or transactions that are executed in a way that preserves the consistency and correctness of the database).\\
+
+\noindent \textit{Serial Schedule}\\
+Schedules that execute each transaction one after another without any interleaving and there are $n!$ possible serial schedules for $n$ transactions. A serial schedule is always correct (no deadlock and no resource contention), but we do not use it in practice due to:
+\begin{itemize}
+\item Performance: A serial schedule can be slow because it executes transactions one after the other. This can result in poor response times and reduced throughput.
+\item Scalability: A serial schedule is not scalable because it cannot take advantage of multiple processors or nodes in a distributed system.
+\end{itemize}
+
+\noindent \textit{Conflicting Operations}\\
+Operations of a schedule are in conflict if they meet all the following three condition at the same time:
+\begin{itemize}
+\item they belong to different transactions
+\item they access the same item, say $X$
+\item at least one is a write operation on $X$
+\end{itemize}
+
+\noindent \textit{Serialisable Schedules }\\
+A schedule which gives the correct result in the spite of interleaving. Specifically, suppose there are $n$ transactions in a schedule S, S is serialisable if it is equivalent to any serial schedule of the same $n$ transactions. Moreover, there is another serialisable schedule called conflict serialisable schedule (it is still one of the serialisable schedules tho). To achieve conflict serialisability, the DDBMS must ensure that any conflicting operations (e.g., read and write operations on the same data item) are executed in a consistent order across all nodes in the distributed system. This can be achieved through the use of distributed concurrency control protocols, such as two-phase locking or timestamp ordering.\\
+
+\noindent \textit{Non-serialisable Schedules }\\
+Two transactions have their operations interleaved in a way that it makes the value of some data item incorrect. In other words, a non-serialisable schedule is a schedule in which the order of the operations in the transactions leads to a result that is different from the result that would have been obtained if the transactions were executed in a serial order, one after the other. \\ 
+
+\noindent \textit{One way to ensure serialisability: Locking}
+\begin{center}
+\begin{tabular}{ | p{3cm} | p{3cm} | p{3cm} | p{3cm} | p{3cm} |}
+\hline
+ Type &  Phase1 (Expanding) & Phase2 (Shrinking) & Deadlock? & Pros \\
+\hline
+Basic 2PL & claim locks one by one  & release lock one by one before commit or abort & Yes & simple \\
+\hline
+Conservative 2PL & Claim all locks or nothing &  release lock one by one before commit or abort & No & deadlock-proof but hard to implement in practice \\
+\hline
+Strict 2PL & claim locks one by one & release locks after commit or abort & Yes & good recoverability \\ 
+\hline
+Rigorous 2PL & claim locks one by one & release locks after commit or abort & Yes & easier to implement than 2PL\\
+\hline
+\end{tabular}
+\end{center}
+Note that, in practice we do not actually check manually for serialisability. Instead, we make protocols or rules that guarantee the serialisability. \\
+
+\subsection{System Log}
+A system log is a record of all the operations that occur within the system. The system log provides a record of all the transactions that are executed, as well as any changes to the database or the system itself.\\
+There are two main types of logging protocols used in DDBMS: write-ahead logging (WAL) and undo logging. With WAL, all changes to the database are written to the log before they are applied to the database. This ensures that the log contains a record of all changes, and that the database can be restored to a consistent state in the event of a failure. With undo logging, the log records the old values of the data items that are modified by transactions, so that the changes can be undone if necessary.\\
+We will focus on WAL in particular:
+\begin{enumerate}
+\item must force-write the log record for an update before the corresponding data page is written $\rightarrow$ maintains atomicity
+\item must write all log records for a transaction before commit $\rightarrow$ maintains durability
+\end{enumerate}
+\subsection{Updating Distributed Data}
+Involves modifying data that is spread across multiple nodes in the network. Updating distributed data can be a complex process, as it requires coordination between the nodes to ensure the consistency and correctness of the data. There are two main approach:
+\begin{itemize}
+\item synchronous replication (eager approach): data distribution is made transparent to users, since all copies of a modified fragment must be updated before the transaction commits
+\item asynchronous replication (lazy approach): it allows the modifying transaction to commit before all copies have been changed. Users are aware of the data distribution (or must, they need to know which copy they are reading and that copy may be out of sync), since all copies of a modified relation are periodically updated as users must be aware of the potential risks and limitations of asynchronous replication and implement appropriate measures to ensure data consistency and integrity are maintained.
+\end{itemize}
+\subsubsection{synchronous replication}
+\noindent \textit{Voting}\\
+Voting is a common technique used in synchronous replication to ensure that updates to the database are consistent across all nodes in the system. In this technique, each copy of the data participates in a vote to determine the most recent update to the data. It is more reliable with writing fewer copies, however the read transaction reuqires to check many sites.\\
+A transaction must write a majority of copies to modify and object, and must read enough copies to be sure of seeing at last one most recent copy. For instance, each copy has a version number and the copy with the highest version number is consider as "current"\\
+
+\noindent \textit{Read-any, Write-all}\\
+A very common approach to support synchronous replication, since writes are much slower than reads, where any node can read data from any other node, but only one node at a time can write to the database. This strategy ensures that all nodes have the most up-to-date information and prevents conflicts that can arise when multiple nodes try to write to the database simultaneously.\\
+
+In general, voting is better suited for systems where fairness and consensus are important, such as in financial transactions or voting systems. RAW, on the other hand, is better suited for systems where performance and scalability are the primary concerns, such as in social media platforms or online marketplaces.\\
+
+\noindent \textit{Cost of synchronous replication}\\
+Before an update transaction can commit, it must obtain locks on all copies to modify. For example, sends lock request to remote sites, and while waiting for the response, holds on to all other locks. If sites or links fail, transaction cannot commit until they are back up.
+
+\subsubsection{Asynchronous replication}
+\noindent \textit{Primary Site Replication}\\
+Exactly one copy of a relation is designated the Primary or Master copy, so that replicas at other sites cannot be directly updated. Where other sites that are fragmented from this relation are considered as secondary copies. In order to update (propagate) the secondary copies, first you need to capture changes made by committed transactions, and then apply those changes. It reduces concurrency and single point of failure. Overall it is simple to update, however some primary sites may overload and introduces temporary inconsistency. \\
+
+\noindent \textit{Peer-to-Peer Replication}\\
+This time, more than one of the copies can be a Master or Primary. As usual, changes to any Master copies must be propagated to other copies and if two Master copies have conflicts, it must be resolved so that it is best to use when conflicts do not arise, for example, each masters are mutually disjoint fragments, giving update rights to only one master at a time.
+
+\subsection{Commit in DDB: Two-Phase Commit Protocol}
+Perviously, in centralised databases, a transaction is said to be committed after the commit point where all operations have been executed successfully and recorded in the log, for example
+\begin{enumerate}
+\item start-transaction, T
+\item read-item, T, X
+\item write-item, T, X, old-value, new-value
+\item commit, T
+\end{enumerate}
+On the other hand, commit in distributed databases is more complicated, since distributed DBMS may encounter many more problem such as failure of an individual site or communication links. In order to maintain atomicity, all transactions including sub-transactions at different sites, all or none must commit, so that we need some protocols.\\
+
+\noindent 2PC: We refer to the site originates a transaction as coordinator; whereas other sites which execute transactions as subordinates. 
+\begin{enumerate}
+\item When a global transaction wants to commit, the coordinator send a prepare message to each subordinate. 
+\item And then each subordinate write an abort or prepare log record as a no or yes message back to the coordinator. 
+\item If coordinator gets unanimous yes note, then it writes a commit log record and sends commit message to all subordinates, otherwise writes abort log record and send abort message instead
+\end{enumerate}
+The two phases of the 2PC algorithm are the prepare phase and the commit phase. The prepare phase ensures that all nodes are ready to commit the transaction, while the commit phase ensures that all nodes actually commit or abort the transaction.\\
+The 2PC algorithm is essential for ensuring data consistency and transaction atomicity in a DDBMS. However, it can also introduce additional latency and network overhead, especially if some nodes are slow to respond or fail to respond. 
+
+\section{Data Warehouse Concept}
+Data warehouses generalise and consolidate data in multidimensional space. Moreover, data warehousing provides architectures and tools for business executives to systematically organize, understand, and use their data to make strategic decisions.
+
+\subsection{DSS}
+Data warehousing is for decision support systems (DSS), where 
+\begin{itemize}
+\item it provides decision makers in organisations with information (data-driven decisions)
+\item queries are less well structured
+\item can be used for non-IT professionals
+\item flexible enough to accommodate changes in the environment and descision-making approaches
+\end{itemize}
+
+\subsection{What is this Data Warehouse}
+It is a storage architecture designed to hold data extracted from transaction systems, operational data stores and external sources. Specifically, data are combined in an aggregate, summary form which is suitable for enterprise wide data analysis and reporting for predefined business needs. Moreover, data are only periodically updated - it mainly stored for read-only applications.\\
+
+\noindent \textit{Key features}
+\begin{itemize}
+\item subject-oriented: the data warehouse data is organised around subjects, rather than operations applications. Specifically, A data warehouse is organized around major subjects such as customer, supplier, product, and sales. Rather than concentrating on the day-to-day operations and transaction processing of an organization, a data warehouse focuses on the modeling and analysis of data for decision makers. Thus, data warehouse typically excluding data that are not useful in the decision support.
+\item nonvolatile: not usually subject to changes. A data warehouse is always a physically separately so that a data warehouse does not require transaction processing, recovery, and concurrency control mechanisms. All it needs is initial loading the data and then access it.
+\item integrated: data is consistent and integrated from multiple courses. A data warehouse is usually constructed by integrating multiple heterogeneous (diverse) sources, such as relational databases, flat files, and online transaction records. Data cleaning and data integration techniques are applied to ensure consistency.
+\item time variant: historical (the past 5–10 years) data is recorded for analytical applications. Every key structure in the data warehouse contains, either implicitly or explicitly, a time element.
+\end{itemize}
+In sum, a data warehouse is a semantically consistent data store that serves as a physical implementation of a decision support data model.
+
+\subsection{Why Data Warehouses?}
+One of major reason is that a separated data warehouses are helpful promoting both systems (operational databases and data warehouses) high performance. Traditional database applications consist of both updates and queries, if the query involves some large scale aggregation reports, it could take long time. Also, its updates and queries must need lock data resources. On the other hand, since, data warehouse queries are often complex, they involve the computation of large data groups at summarized levels, and may require the use of special data organization, access, and implementation methods. Moreover, since most queries would just be read-only, it also reduces the competition of resources.\\
+
+\noindent data warehouse is useful too that:
+\begin{itemize}
+\item organisations are analysing current and historical data to identify useful patterns and support business strategies
+\item support complex, interactive, exploratory analysis of vary large datasets created by integrating data from across all parts of an enterprise
+\item resource competition solved by making periodic replicas of data
+\end{itemize}
+
+\subsection{OLTP vs OLAP}
+Online transaction processing (OLTP) system is a database system used to record current update, insertion, and deletion transactional operation, where queries are simpler and short, time is critical and requires less space. Whereas, Online analytical processing (OLAP) system is a database system that stores historical data that has been collected from OLTP databases. 
+\begin{center}\includegraphics[width=17cm,keepaspectratio]{OLTP_vs_OLAP}\end{center}
+
+
+Hence, a data warehouse has:
+\begin{itemize}
+\item integrated data spanning long time periods, often augmented with summary information
+\item very large volume: several terabytes 
+\item has the expected interactive response time for complex queries
+\item ad-hoc (a one-time or infrequent request for information) updates uncommon, so write once and read forever
+\end{itemize}
+
+% data warehouse overview
+
+\subsection{Data warehouse environments}
+Some key components in data warehouse environment including, data resources (multiple sources of data, such as operational databases, external data feeds, and other sources of information), ETL tools (extract, transform, and load), data modeling tools, database management system, analytics tools, metadata management tools, and data governance tools. 
+
+\subsection{When building a Data Warehouse}
+\begin{itemize}
+\item  The data must be extracted from multiple heterogeneous sources
+\item The data must be formatted for consistency of multiple sources 
+\item The data must be cleaned to ensure validity 
+\item The data must be fitted to the DW data model (pre-processed for summary data) 
+\item The data must be loaded into the DW
+\end{itemize}
+
+\subsection{Data Warehousing Issues}
+\begin{itemize}
+\item Syntactic data integration: must access data from a variety of source formats and repositories
+\item Semantic data integration: when getting data from multiple sources, must eliminate mismatches
+\item Load, refresh, and purge: must load data, periodically refresh it and purge too-old data
+\item Metadata management: must keep track of source, loading time, and other information for all data in the warehouse
+\end{itemize}
+
+\subsection{Data Warehouse Types}
+\begin{itemize}
+\item Virtual Data Warehouses: A virtual warehouse is a set of views over operational databases. For efficient query processing, only some of the possible summary views may be materialized. A virtual warehouse is easy to build but requires excess capacity on operational database servers.
+\item Data Marts: A data mart contains a subset of corporate-wide data that is of value to a specific group of users. Also called department-level data warehouse. It is low-risk, low-cost, but hard to evolve. Moreover, Depending on the source of data, data marts can be categorized as independent or dependent. Independent data marts are sourced from data captured from one or more operational systems or external information providers, or from data generated locally within a particular department or geographic area. Dependent data marts are sourced directly from enterprise data warehouses.
+\item Enterprise-wide Data Warehouses: collects all of the information about subjects spanning the entire organizations - large projects with massive investment of time and resources.
+\end{itemize}
+
+\section{Data Warehouse Schema}
+A data warehouse, however, requires a concise, subject-oriented schema that facilitates online data analysis. The most popular data model for a data warehouse is a multidimensional model, which can exist in the form of a star schema, a snowflake schema, or a fact constellation schema.
+\subsection{Fact Table}
+It is the core of a data warehouse. The fact table contains the names of the facts, or measures, as well as keys to each of the related dimension tables. In other words, facts are the values for the objects of interest, where it associated with each fact is a key that used for identifying. 
+\subsection{Dimensions}
+Each key (where associated with the fact) is a dimension. Dimensions can be hierarchical organised as well, for example milk is in dairy and dairy is in perishable and so forth. Dimensions organised by dimension tables which further describes the dimension. For example, a dimension table for item may contain the attributes item name, brand, and type. 
+\subsection{Star Schema}
+The schema graph resembles a starburst, with the dimension tables displayed in a radial pattern around the central fact table that contains:
+\begin{enumerate}
+\item a large central table (fact table) containing the bulk of the data, with no redundancy
+\item  a set of smaller attendant tables (dimension tables), one for each dimension.
+\end{enumerate}
+\begin{center}\includegraphics[width=10cm,keepaspectratio]{star_schema}\end{center}
+There is much information stored in a containment situation, where the hierarchical relationship between different levels of data within a dimension, for example, a time dimension might include levels for year, quarter, month, week, and day. There is nothing in particular bad about this containment property, as depending on the practical usage. However, it indeed introduces complexity, limited flexility, and redundancies.
+
+\subsection{Normalization}
+Since many identifiers are weak, for example, there is February in a year, there also has first quarter in a year, the normalization is done by replacing weak identifier by global identifier in scope, for example, Month ID, Quaeter ID, and so on.
+
+\subsection{Snowflake Schema}
+The snowflake schema is a variant of the star schema model, where some dimension tables are normalized, thereby further splitting the data into additional tables. The resulting schema graph forms a shape similar to a snowflake.
+\begin{center}\includegraphics[width=10cm,keepaspectratio]{snowflake_schema}\end{center}
+
+\subsection{Fact Constellation}
+Sophisticated applications may require multiple fact tables to share dimension tables. This kind of schema can be viewed as a collection of stars, and hence is called a galaxy schema or a fact constellation
+\begin{center}\includegraphics[width=15cm,keepaspectratio]{fact_constellation}\end{center}
+where the \textit{sales} and \textit{shipping} are both fact tables.
+
+\section{Data Warehouse operations}
+\subsection{Data Cube}
+A data cube allows data to be modeled and viewed in multiple dimensions. It is defined by dimensions and facts where dimension hierarchies can be defined by using linear (linked list), tree or lattice (partially ordered set) structures.
+
+\subsection{QLAP Queries}
+In general, most QLAP queries can be expressed in SQL, however the goal is to give non-SQL professionals some tools after all. Here are some typical functionalities of a data warehouse:
+\begin{itemize}
+\item pivoting: rotate data cube so that to show a different orientation of axes to provide an alternative data presentation.
+\begin{center}\includegraphics[width=10cm,keepaspectratio]{pivoting}\end{center}
+\item roll-up: move up concept hierarchy where by grouping into larger units along a dimension with more genralization. It aggregates at different levels of a dimensions.
+\begin{center}\includegraphics[width=10cm,keepaspectratio]{roll_up}\end{center}
+\item drill-down: disaggregate to a finer-grained view to show more details. Drill-down is the reverse of roll-up
+\begin{center}\includegraphics[width=10cm,keepaspectratio]{drill_down}\end{center}
+\item slice and dice: perform projection operation on the dimensions, resulting in a subcube. Slicing perform equality and range selections on one dimensions whereas dicing is on multiple dimensions.
+\begin{center}\includegraphics[width=10cm,keepaspectratio]{slice}\end{center}
+\begin{center}\includegraphics[width=10cm,keepaspectratio]{dicing}\end{center}
+\end{itemize}
+
+\section{Data Warehouse Implementation}
+\subsection{Bitmap Indexing}
+\begin{itemize}
+	\item each column has a bit vector (a large comlumn vector with value domain 0 and 1)
+	\item the length of the bit vector is equal to the number of record in the base table
+	\item The i-th bit is set if the i-th row of the base table has the value for the indexed
+	column
+\end{itemize}
+Advantages:
+\begin{enumerate}
+	\item Space efficiency: Bitmap index has significant reduction in space and I/O, since indexes are typically much smaller than traditional indexes, which can save disk space and reduce storage costs. For example, only needs one bit for one row.
+	\item Fast query performance: Bitmap index can reduce query processing time, since bit operations are extremely fast.
+\end{enumerate}
+Disadvantages:
+\begin{enumerate}
+	\item Limited use for high-cardinality columns: Bitmap indexing is less effective for columns with high cardinality, i.e., columns with a large number of distinct values. This is because the bitmap index can become too large to be practical, and query performance may suffer. Specifically, If you are using bitmap indexing for a column that contains distance values, then you would typically need to create a separate bit vector for each unique distance value in the column.
+	\item Maintaining a bitmap index takes a lot of resources, therefore, bitmap indexes are only good for the read-only tables or tables that have infrequently updates.
+\end{enumerate}
+\subsection{Joining Index}
+Traditional indexing maps the value in a given column to a list of rows having that value. In contrast, join indexing registers the joinable rows of two relations from a relational database. Hence, the join index records can identify joinable tuples without performing costly join operations. Join indexing is especially useful for maintaining the relationship between a foreign key and its matching primary keys, from the joinable relation.\\
+for example: suppose we have a star schema like this:
+\begin{center}\includegraphics[width=8cm,height=10cm,keepaspectratio]{join_index_star}\end{center}
+Then, we can compute 3 join tables from this schema
+\begin{center}\includegraphics[width=10cm,height=10cm,keepaspectratio]{join_table}\end{center}
+The star schema model of data warehouses makes join indexing attractive for cross- table search, because the linkage between a fact table and its corresponding dimension tables comprises the fact table’s foreign key and the dimension table’s primary key
+\subsection{View Materialization}
+View materialization in a data warehouse is the process of creating a physical copy of a view in a database. When a view is materialized, the query used to define the view is executed, and the results are stored as a physical table in the database. The materialized view can then be queried directly, and the results will be returned much faster than querying the original tables or views.\\
+Advantages:
+\begin{itemize}
+	\item Improved Query Performance: OLAP queries are typically aggregate queries. Materialized views can significantly improve the performance of complex and frequently executed queries by pre-computing the results of a query and storing them in a physical table in the database. This can reduce the response time of queries and improve overall system performance.
+	\item Reduced Database Load: Materialized views can help reduce the load on the database by reducing the number of times a complex query needs to be executed.
+	\item Increased Flexibility: Materialized views can be used to provide alternative views of the data in the database, which can be useful for different types of reporting and analysis. 
+\end{itemize}
+Disadvantages:
+\begin{itemize}
+	\item it increases storage costs. For example, if dimensionality (d) is big, a large number ($2^d$) of views would need to be considered for materialization.
+	\item The content of the materialized views must be maintained when the underlying detail tables are modified. This requires additional processing time and may impact system performance.
+	\item Limited Use Cases: Materialized views are typically used for complex and frequently executed queries. They may not be useful for ad-hoc queries or queries that are not frequently executed.
+\end{itemize}
+\subsubsection{Cuboid}
+A Cuboid is a denotation of one of the $2^d$ summarization (GROUP BY) views, which can be used for materialization. Essential, a data cube is a lattice of cuboids. For example, suppose you have a dimeansion set \{city, item, year\}. The total number cuboids needed is $2^3=8$, where specially, the possible groups are \{(city, item, year ), (city, item), (city, year), (item, year), (city), (item), (year ), ()\}, where () means that the group-by is empty. The lattice of cuboids form a 3D cube like this: 
+\begin{center}\includegraphics[width=10cm,keepaspectratio]{cuboids}\end{center}
+Note that, the apex cuboid, or 0-D cuboid, refers to the case where the group-by is empty where contains the sum of the total.
+
+\subsubsection{Query on Materialized Views}
+If there is no materialized views, we need to sort the fact table by the thing we are trying to group, it is not ideal, since all the records in the fact table will be scanned. On the other hand, suppose that we have pre-computed the cuboid, we now can answer a GROUP BY query directly from the cuboids instead of the fact table. Intuitively, the subset of the GROUP BY query based on that cuboid will be benefited as well.\\
+
+\noindent \textit{what if the dimensions has hierarchies}\\
+The rule is that: With hierarchical dimensions, if a query Q=\{q1, q2, qj, ...\}, can be answered by a cuboid G= \{g1, g2, gi, ...\}, where gj and qi are dimensions, if and only if, $qj >= gi$ for all hierarchical dimensions.\\
+
+\noindent For example: the hierarchies of the dimension is:
+\begin{itemize}
+	\item Product: item < brand
+	\item Location: street < city < state < country
+	\item Time: day < month < quarter < year
+\end{itemize}
+Then for a query which invovles Q = \{brand, state\}
+\begin{enumerate}
+	\item G1 = {year, item, city} - yes, it is okay
+	\item G2 = {year, brand, country} - no, it is not okay, since country is the state's parent, where violates $qj >= gi$
+	\item G3 = {year, brand, state} - yes, it is okay
+	\item G4 = {item, state} - yes, it is okay
+\end{enumerate}
+
+\subsection{Computing Query Cost}
+Let cost(Q,G) be the cost of answering a GROUP BY query with dimension set Q, on the materialized view of G-cuboid $T_{G}$, while $Q \subseteq G$. Since $qj >= gi$ is not the case under $Q \subseteq G$, we have to sort the table so that:
+\begin{equation*}
+	cost(Q,G)=SORT(T_{G})
+\end{equation*}
+On the other hand, suppose that we have a set S of cuboids $\{T_{G1}, ...,T_{Gk}\}$, where $k \leq 2^d$ (the most cuboids we can have is just $2^{dimension}$). Importantly, S includes fact table, due to the measures in each cuboid are computed from the data in the fact table T, and the dimensions in each cuboid are a subset of the dimensions in T. Therefore, it is necessary to include the fact table T in the set of cuboids S to ensure that all relevant data is available for analysis. Back to the topic, from all the $T_{G} \in S$ satisfying $Q \subseteq G$ , choose the one from the lattice with the smallest SORT ($T_{G}$), denoted as $cost_{S}$(Q, G) that:
+\begin{equation*}
+	cost_{S}(Q,G)=SORT(T_{G})
+\end{equation*}
+In other words, $cost_{S}$(Q, G) is the lowest cost of answering the query Q from S,
+
+\subsection{Strategies of Materializing Views}
+The target is minimising the total cost of all possible GROUP BY queires. One of the soultion is pre-compute and materialized cuboids.
+\begin{itemize}
+	\item No materialization: Do not precompute any of the “nonbase” cuboids. This leads
+	to computing expensive multidimensional aggregates on-the-fly, which can be extremely slow.
+	\item Full materialization: Precompute all of the cuboids. The resulting lattice of com-
+	puted cuboids is referred to as the full cube. This choice typically requires huge amounts of memory space in order to store all of the precomputed cuboids.
+	\item Partial materialization: Selectively compute a proper subset of the whole set of pos-
+	sible cuboids.Partial materialization represents an interesting trade-off between storage space and response time.		
+\end{itemize}
+However, pre-compute lead to the Curse of dimensionality (exponential increment of the cuboids), where the dimension in practice is fairly large and hierarchical.\\
+
+\subsection{Computing Benefit of Materialized Views}
+With assuming all GROUP BY queries are issued with the same frequency, then the total cost of answering all possible GROUP BY queries from a set S of materialized cuboids is thus:
+\begin{equation*}
+	allcost(S) = \sum_{\forall Q \subseteq G = \{A_{1}, ..., A_{T}\}} cost_{S}(Q, G)
+\end{equation*}
+when the cardinality of S is one say T, means you only have one cuboid which is the fact table T, for t number of dimeansions, all cost is $2^t SORT(T)$.\\
+Now we can define the benefit as:
+\begin{equation*}
+	benefit(S) = allcost(\{T\}) - allcost(S)
+\end{equation*}
+Here is an example:
+\begin{center}\includegraphics[width=10cm,keepaspectratio]{benefit}\end{center}
+suppose that the red annotation is the cost after materialization. The benefit of the set S = \{$T_{PLT}$, $T_{LT }$\}:
+\begin{align*}
+	benefit(S) &= (\text{Total Cost without materialization}) - (\text{Total cost after materialization})\\
+	&= SORT(T_{PLT})*2^3 - (SORT(T_{PLT}) * 4 + SORT(T_{LT}) * 4)\\
+	&= 80000 - (40000+4000)\\
+	&= 36000
+\end{align*}
+Alternatively, 
+\begin{align*}
+	benefit(S) &= [\text{Cost without materialization of a cuboid} \\
+	&- \text{Cost of its materialization saved with a cuboid}] * \text{number of each of its sub cuboid} \\
+	&= [SORT(T_{PLT}) - SORT(T_{LT})] * 4 \\
+	&= [10000 - 1000] * 4 \\
+	&= 36000
+\end{align*}
+You might wonder here, why the factor now is 4? The reason is beacuse PLT can generate a set of \{PLT, PL, PT, LT, P, L, T, $\emptyset$\}; whereas the materialize cuboid LT already generated \{LT, L, T, $\emptyset$ \} (those do not need to re-compute), so it actually just costs \{PLT, PL, PT, P\} which its cardinality is 4.
+
+
+\subsection{Problem of Choosing Views to Materialize}
+The essential problem needs to be solved for view materialization is that: selecting a subset of cuboids from a given set of cuboids TG to be materialized in a data warehouse. The objective is to select a set of cuboids that provides the largest improvement in query response time while minimizing the cost of materialization.\\
+It is a NP-hard problem, since in order to find the best soultion requires exponential time $\mathcal{O}(2^n)$.\\
+One such algorithm is the greedy algorithm, which starts with a fact table and iteratively adds the cuboid that provides the largest benefit in terms of query response time per unit cost of materialization. This process continues until the desired number of cuboids is selected or no further improvement can be made. The greedy algorithm has an approximation ratio of $1 - \frac{1}{e}$ This means that the solution produced by the greedy algorithm is guaranteed to be at least 63.2\% as good as the optimal solution.
+\begin{center}
+
+\begin{algorithm}
+    \SetKwInOut{Input}{Input}
+    \SetKwInOut{Output}{Output}
+
+    {Greedy} $(k)$: \\
+    \Input{k = $|S|$, i.e., the number of views to be materialised}
+    \Output{S: A set of cuboids used for creating materialised views}
+	initialise a set of S with only one cuboid: the fact table T\\
+	\While{$|S| < k$} {
+		$T_{x}$ $\leftarrow$ a cuboid $T_{G}$ maximise benefit ($S \cup T_{G}$) among all cuboids\\
+		add cuboid $T_{x}$ to S
+	}
+    return S
+    \caption{Greedy algorithm}
+\end{algorithm}
+\end{center}
+For example, let's run our algorithm with using the same picture before, with k = 2:\\
+\begin{center}\includegraphics[width=5cm,keepaspectratio]{benefit}\end{center}
+we begin with the fact table inserted into our set S, S = \{$T_{PLT}$\}\\
+now lets try all the cost with its subsets, where $benefit (S) = 2^3 \times SORT(T) - allcost(S U T_{G})$ \\
+we end up with something like this:
+\begin{center}\includegraphics[width=10cm,keepaspectratio]{greedy_step2}\end{center}
+the next most benefit is $T_{LT}$, so it will be added into S. Then, we reach the number of k, so the while loop stops, and the set S end up with \{$T_{PLT}$, $T_{LT}$\}
+
+\section{Data Integration}
+Data integration is the process of combining data from different sources into a single, unified view. This can involve bringing together data from disparate systems, applications, databases, and other sources, and then transforming and mapping it to a common format, so that it can be easily analyzed and understood.
+
+\subsection{Why Data Integration}
+\begin{itemize}
+	\item want to combine databases when two compaines merge
+	\item want to enchance information using data from different sources
+	\item Want to access data in legacy databases (Legacy databases refer to older or outdated database systems that may be difficult to maintain, update or integrate with newer technologies. These databases may have been developed using older programming languages, hardware, or software that is no longer supported, or they may have been designed with outdated data models or schema.)
+\end{itemize}
+
+\subsection{Global Information Systems}
+\subsubsection{Three dimensions}
+\begin{itemize}
+	\item Autonomy: refers to the distribution of control, not of data, where it indicates
+	the degree to which individual DBMSs can operate independently.
+	\item Distribution: the distribution of data
+	\item Heterogeneity: Representing data with different modeling tools creates heterogeneity. Heterogeneity in query languages not only involves the use of completely different data access paradigms in different data models (set-at-a-time access in relational systems versus record-at-a-time access in some object-oriented systems), but also covers differences in languages even when the individual systems use the same data model.
+\end{itemize}
+
+\subsubsection{Different Systems}
+\begin{itemize}
+	\item Federated databases (FDB): Semi-autonomous database systems, a global view is provided
+	\item Multi-databases (MDB): Autonomous database systems, no or limited global view is provided
+	\item Interoperable information systems: No global virtual view, and only mechanisms (APIs) provided to communicate with different databases. It can not only exchange messages and requests, but also receive services and operate as a unit towards a common goal.
+\end{itemize}
+Where, interoperability refers to Ability for an application to access multiple distinct systems (not necessarily database). Also, interoperability can be
+\begin{itemize}
+	\item syntactic (languages and data formats)
+	\item semantic
+	\item system: machines, networks, database systems
+	\item structural: data structures and data models
+\end{itemize}
+
+
+\begin{center}\includegraphics[width=15cm,height=10cm,keepaspectratio]{class_of_DDB}\end{center}
+
+\subsection{Different Scenarios}
+In the distributed system, if we assume that the entire project is under control of a single organization, then building a DDB is a "white box" engineering problem, since the fragmentation, replication and tasks for sub-transactions are made on engineering considerations. Moreover the decision are made based on
+\begin{itemize}
+	\item allocation of fragments and replicas to sites
+	\item system catalog supporting query optimization
+	\item resource locking and commit protocols
+\end{itemize}
+
+\noindent On the other hand, if we assume that different parts of the system are controlled by different organizations or organizational units where due to technological boundaries, organizational boundaries and political boundaries that:
+\begin{itemize}
+	\item No one can tell another what to do
+	\item No organization/unit is required to expose the internals of their systems, including their system catalogs
+\end{itemize}
+Then it is a "black" box or "grey" box problem.
+
+\subsection{Mediator- Wrapper Architecture}
+Integrating information over different data sources (e.g. Websites), which may have radically different computing platforms, data formats and structures, so that we have:
+\begin{itemize}
+	\item Wrapper(Local Schema): Exports information about the source schema, and query
+	processing capabilities
+	\item Mediator (Global schema): Centralizes the information provided by the wrappers in a unified
+	view of all available data (maintaining a GDD). And also, decomposes user queries, and gathers partial results to compute query results
+\end{itemize}
+Overall, while the Mediator-Wrapper Architecture is most commonly used in multi-organizational or distributed system environments, it can also be useful in single-organization scenarios where there is a need for system integration.
+
+\subsection{Challenges in DB Integration}
+Each database could be in a different type of DBMS (we have seen 3 types already)
+\begin{itemize}
+	\item Schema heterogeneity: different databases or data sources have different data schemas
+	\item Type heterogeneity: different data sources or databases use different data types to represent similar data (Employee ID could be a string or an integer)
+	\item Value heterogeneity: different data sources or databases use different value sets or scales to represent similar data (The “cashier” position could be called “associate” in another system)
+	\item Semantic heterogeneity: different data sources or databases use different meanings or interpretations for similar data (different vocabularies or ontologies to represent data)
+\end{itemize}
+
+\subsection{Steps for DB Integration}
+\begin{itemize}
+	\item Schema mapping: mapping of structures
+	\item Data mapping: matching based on content
+	\item Data fusion: reconciliation of mismatching content
+\end{itemize}
+
+\subsection{View-Based Database Integration}
+Let's say G is the global schema, S is a set of local schemas, and M is the mapping to translate queries between G and S. A global query is issued over G and processed over S. There are two popular ways of view mapping
+\begin{itemize}
+	\item Global as View (GAV): G is a set of views over S. In other words, the data from each source is viewed as a projection of the global schema. The GAV approach is top-down, as it starts with the definition of a global schema and then maps it to the local schemas.
+	\item Local as View (LAV): S is a set of views over G. In other words, the data from the global schema is viewed as a union of the local schemas. The LAV approach is bottom-up, as it starts with the definition of local schemas and then constructs a global schema as a view over the local schemas.
+\end{itemize}
+Both approaches have their advantages and disadvantages. The GAV approach allows for a more centralized control of the integration process, as the global schema is defined first and then mapped to the local schemas. This can make it easier to manage and maintain the integrated view of the data. However, the GAV approach can be more difficult to implement, as it requires defining a global schema that captures the relevant information from all the sources.\\
+
+\noindent The LAV approach, on the other hand, allows for more flexibility and autonomy for the individual data sources, as each local schema can be defined independently. However, the LAV approach can lead to more complexity in the integration process, as it requires constructing a global schema that is a view over the local schemas. Additionally, it may be more difficult to maintain consistency across the local schemas.\\
+
+\noindent Problem with View-based: Views are for structures, not semantics, where Views in general are not possible to address data integration problems due to semantic heterogeneity. However, Semantic heterogeneity is less of a problem where organizations do business together - we must agree on to something! Or we need to know more about the data early!
+
+\subsection{Ontological Commitment}
+Building a multi-database bottom-up by schema and population integration can be problematic, so a global schema can only be created by agreement (ontology), where each participant must commit to the ontology. Note that, this is actually a top-down approach, no longer a bottom-up approach
+
+\subsection{Meta Data - The Binding Force}
+Metadata can be thought of as the "binding force" that connects different components of an information system or data ecosystem. Metadata is information about data, such as data structures, data formats, data definitions, purpose of the data, time and location of creation, standards used and data relationships. It provides context and meaning to the data and helps to ensure that different components of the system can work together seamlessly. One important role of metadata is to provide a common language or vocabulary for describing data. This can help to ensure that different users and applications can understand and use the data consistently. Hence Metadata can be used to address:
+\begin{itemize}
+	\item Schema differences
+	\item Structural differences
+	\item Value differences
+\end{itemize}
+
+\section{Data Linkage}
+Data Linkage is an operation to identify records referring to the same real- world entity and it is an essential pre-step for data integration and data mining. However, data linkage is realted but different from: \{System heterogeneity (to link data stored in different systems), Structural heterogeneity (e.g., address vs (street\#, street\textunderscore name, city...)), Mirror detection (e.g., near-duplicate docs or web pages), Co-reference resolution (hyperlinks)\}. Moreover, data linkage also does not consider semantic equivalence issues, for example "oz" == "Australian", since it is too hard, and records with a well-defined ID are not considered (too easy). 
+\subsection{Applications}
+\begin{itemize}
+	\item Company acquisition and merge
+	\item Data Preprocessing in an ETL (Extraction, Transformation, Loading) process
+	\item Data mining and data warehousing
+	\item The whole-of-X approach for a grand information system (with an ontology database), where X can be government, health care, water systems
+	\item Duplicate Detection: 90\% data cleaning work is associated with de-duplication when archiving data by inputting files to data warehouse
+\end{itemize}
+\subsection{It is difficult}
+\begin{itemize}
+	\item Typological errors: data is recorded incorrectly due to confusion or misunderstanding of the categories or codes being used
+	\item Missing or uncertain values
+	\item Phonetic issues: problems or challenges related to the sounds and pronunciation of words in language. 
+	\item Numeric issues
+	\item Inconsistent abbreviations
+	\item The same real-world object can be represented as different strings; whereas The same string can represent different real-world objects
+	\item Quadratic complexity to data sizes
+	\item Privacy issues
+	\item No black-and-white answers - often probabilistic answers
+\end{itemize}
+
+\subsection{Data matching methods with different granularity (size)}
+\begin{itemize}
+	\item Field-level: for two given attributes, to decide if they are identical
+	\item Record-level: for two database records, to check if they are about the same entity (a.k.a data augmentation)
+	\item Group-level: to check if two groups of records are about the same composite entity
+\end{itemize}
+
+\subsection{Field-level Matching}
+The goal is to find similarity for two given text strings. It addresses typographical issues for example, Spelling Errors, e.g. “Jhn” instead of “John” and Incorrect Input, e.g. “AIMS Bank” instead of “AIMS Finance”.
+
+\subsubsection{Similarity by Edit Distance}
+The edit distance between two strings is the minimum number of operations (delete, insert or substitute) to transform one string to another, where two strings are considered identical if their ED is less than a pre-defined threshold. We can normalised the Ed distance to get the similarity:
+\begin{equation}
+	sim (a, b) = 1 - \frac{ED(a, b)}{max(|a|, |b|)}
+\end{equation}
+Axioms of ED distance:
+\begin{itemize}
+	\item Every edit operation has positive cost
+	\item $d(a, b) = d(b, a)$
+	\item Triangle inequality: $d(a, c) \leq d(a, b) + d(b, c)$
+	\item for string a and b that $|a| = m$ and $|b| = n$, minimum edit distance is 0 and maximum edit distance is $max(m, n)$
+\end{itemize}
+Edit distance can be solved with dynamic programming, where solve the current problem with the known results of sub-problems. The complexity is $\mathcal{O}(|r\times s|)$ and the pesudo code is:
+\begin{python}
+function edit_distance(string1, string2):
+    # Length of the two input strings
+    m = length(string1)
+    n = length(string2)
+
+    # Create a 2D array of size (m+1) x (n+1) to store the minimum edit distance between prefixes
+    dp = 2D array of size (m+1) x (n+1)
+
+    # Initialize the base cases, which are the minimum edit distance between a string and an empty string
+    for i from 0 to m:
+        dp[i][0] = i
+    for j from 0 to n:
+        dp[0][j] = j
+
+    # Fill in the remaining elements of the dp array using dynamic programming
+    for i from 1 to m:
+        for j from 1 to n:
+            # If the last characters of the prefixes match, we can use the minimum edit distance between the shorter prefixes
+            if string1[i-1] == string2[j-1]:
+                dp[i][j] = dp[i-1][j-1]
+            else:
+                # Otherwise, we need to consider all three possible edit operations and take the minimum of their costs plus one
+                dp[i][j] = 1 + min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])
+
+    # Return the minimum edit distance between the two input strings, which is stored in the bottom-right corner of the dp array
+    return dp[m][n]
+\end{python}
+Edit distance is suitable for common typing error, however it is a costly operation for large strings, and problematic for specific domains or abbreviations, for example, "AT\&T Corporation" vs "AT\&T Corp". 
+
+\subsubsection{Similarity by Tokenization (q-grams)}
+Another method has been purposed, it simply just varying semantics of "term". q-gram sometimes called n-grams refers to sequence of q characters in a string. For example, suppose we use 3-grams and the string is "AT\&T Corporation", then the set is: \{"AT\&", "T\&T", "\&T ", "T C", " Co", "Cor", "orp", "rpo", "por", "ora", "rat", "ati", "tio", "ion"\}, where it has 14 elements in the set. Note empty spaces also considered as characters. \\
+
+\noindent On the other hand, sometimes a string's begining and ending are important so that we can padding "\#" to forece to compare them. Using the same example above, now the set becomes to \{"\#\#A", "\#AT, "AT\&", "T\&T", "\&T ", "T C", " Co", "Cor", "orp", "rpo", "por", "ora", "rat", "ati", "tio", "ion", "on\#", "n\#\#"\}, where what we did is just padding the string to be like this: "\#\#AT\&T Corporation\#\#"\\ So that the formulas for how many q-grams given a string length is n are:
+\begin{itemize}
+	\item without padding "\#": $n - q + 1$
+	\item with padding "\#": $n + q - 1$
+\end{itemize}
+
+\noindent The idea behind of comparing similarity is if two strings share many q-grams (Jaccard coefficient), they can be considered as similar. Set operations such as intersection and union would be useful here. Suppose we have a string1 and a string2:
+\begin{equation}
+	Jaccard(string1, string2) = \frac{|q\textunderscore grams(string1) \bigcap q\textunderscore grams(string2)|}{|q\textunderscore grams(string1)\bigcup q\textunderscore grams(string2)|}
+\end{equation}
+Overall, Jaccard coefficient is a common technique used in language processing such as text recognition, spelling checking that
+\begin{itemize}
+	\item Insensitive to word orders: for example, it can do better than Edit Distance when comparing "University of Queensland" vs "Queensland University"
+	\item Can be computationally efficient: set operations are fast
+\end{itemize}
+However, the problem is that it treats all characters in a string equally. This means that it does not take into account the position of characters within the string or the order of the characters, where similarity between the strings "abc" and "bca" would be the same as the similarity between "abc" and "def", even though "abc" and "bca" are permutations of the same characters. Moreover, it only considers the presence or absence of characters, and not their frequency or quantity, for example, "School of ITEE" vs "ITEE".
+
+\subsubsection{Similarity Measure with term frequency (TF) and inverse document frequency (IDF)}
+Here, the term frequency refers to the number of times that a term appears in a document; whereas inverse document frequency is $\frac{\text{number of documents (N)}}{\text{number of documents containing "term" (n)}}$. With those two attributes:
+\begin{equation}
+	\text{Term score} = TF \times IDF
+\end{equation}
+It is widely used in traditional IR (Information Retrieval) approaches, however sometimes we need to handle the issue of term frequency saturation, where a term which appears frequent "locally", but rare "globally" is more important so that the use of the logarithm function in both tf and idf is intended to balance the weight of terms in the similarity calculation and to give more importance to rare terms. For example, for a string "School of ITEE" can be calculate as $w_{1} \times "school" + w_{2} \times "of" + w_{3} \times "ITEE"$, where each weight can be calculate as:
+\begin{equation}
+	weight(token) = log (TF_{token} + 1) \times log (IDF_{token} + 1)
+\end{equation} 
+
+\subsubsection{Cosine Similarity for TF/IDF}
+Cosine similarity is a popular similarity measure used in text analysis that is often used in combination with the TF-IDF weighting scheme. Now, each field value is transformed via tf/idf weighting (above section) to a vector in d high dimensional document space.\\
+
+\noindent Suppose than we have 2 field values, a and b. Let $\vec{a}$ and $\vec{b}$ be the set of term scores via d different documents. The the cosine similarity is calculated:
+\begin{equation}
+	sim(a, b) = \frac{\sum_{i = 1 \dots d}\vec{a}[i] \cdot \vec{b}[i]}{||\vec{a}||_{2} \cdot ||\vec{b}||_{2}}
+\end{equation}
+The cosine similarity measure is used because it is robust to differences in document length and scales well to high-dimensional data. Additionally, the use of the TF-IDF weighting scheme allows the similarity measure to give more weight to terms that are rare in the corpus and frequent in the document of interest, making it a useful tool for information retrieval and text classification tasks.
+\subsection{Numeric Similarity}
+Numeric similarity is a measure of how similar two numerical values are to each other.
+\begin{itemize}
+	\item treat each number as a word and apply edit distance, however, it has poor performance 500 versus \{499, 800\}
+	\item define a threshold say T, numbers a, b are similar if a, b in a range T, that is, $|a-b| \le T$, however it leads to a question, what is a proper range.
+\end{itemize}
+
+\subsubsection{Phonetic Similarity}
+One way to compare if two words are pronounced similarly is to use soundex, where it consists
+\begin{enumerate}
+	\item the first letter of the word
+	\item 3 numerical values
+\end{enumerate}
+The procedures are:
+\begin{enumerate}
+	\item Retain the first letter and drop all other occurrences of a, e, i, o, u, y, h, w - basically (all vowels + y, h, w)
+	\item Replace consonants with digits as follows (after the first letter):
+		\begin{itemize}
+			\item b, f, p, v → 1
+			\item c, g, j, k, q, s, x, z → 2
+			\item d, t → 3
+			\item l → 4
+			\item m, n → 5
+			\item r → 6
+		\end{itemize}
+	\item Concatenate first letter of string with first 3 numerals
+\end{enumerate}
+for example, when we trying to encode "Robert", first R got retained, and o and e got removed so that the string left with "Rbrt". Secondly, we start to encode the letter after the first letter. In the end, it becomes to R163.
+
+\subsection{Record Matching}
+Measuring similarity with multiple attributes, for instance, in a record, there are many attributes. Intuitively, might think that combine all attributes together into a long string, however as some fields are more important and have more discrimination. 
+\subsubsection{Weighted-Sum}
+Measure the distance between individual fields, and then compute the weighted distance between records.
+\begin{itemize}
+	\item Static Weight: $ similarity = w_{1} * similarity(field_{1}) + w_{2} * similarity(field_{2}) \dots w_{n} * similarity(field_{n})$. It is easy to implement, but a good set of ws are not easy to find.
+	\item Dynamic Weight: Give more weight to the longer field so as to unify the influence of field length to the similarity
+\end{itemize}
+
+\subsubsection{Rule-Based Approaches}
+Equation between records can be inferred by specified equation theory, where Equation theory dictates the logic of domain equivalence, not simple value or string equivalence.\\
+for example:
+\begin{python}
+Given two records r1 and r2:
+	IF the last name of r1 equals the last name of r2 AND the first names differ slightly
+		THEN
+			r1 = r2
+\end{python}
+\subsection{Group Matching}
+Discover two groups of records referring to same entity. \\
+Methods:
+\begin{itemize}
+	\item BM: suppose we have two groups $g_{1}$ and $g_{2}$, where $|g_{1}| = m_{1}$ and $|g_{2}| = m_{2}$
+	\begin{equation*}
+		BM = \frac{\sum_{r_{1i}, r_{2,j} \in M} sim (r_{1i}, r_{2j})}{m_{1} + m_{2} - |M|}
+	\end{equation*}
+	where $|M|$ = number of matched pairs, and M is a set of pairs
+	\item Canopies: The canopies approach is applicable for data linkage problem to deal with (1) a large number of records with (2) high dimensions, that are required to derive (3) a big number of clusters. The steps are:
+	\begin{enumerate}
+		\item Data are divided (by inexpensive distance measurement) into overlapping subsets, called canopies, for example, books with same genres fall into same categories \dots
+		\item Expensive distance measurement (k-means clustering, Hierarchical clustering, Density-based clustering, Spectral clustering, \dots) made among points within a same canopy.
+	\end{enumerate}
+\end{itemize}
+
+\section{Data Privacy}
+Data privacy empowers users to make their own decisions about who can process their data and for what purpose, specifically, data privacy is the relationship among:
+\begin{itemize}
+	\item the collection \& dissemination (spreading) of data
+	\item technology (collecting and processing data and as a tool for protecting it)
+	\item the public expectation of privacy
+	\item the legal and political issues surrounding them
+\end{itemize}
+
+\subsection{CIA Triad of Information Security}
+\begin{itemize}
+	\item Confidentiality: Ensures that data or an information system is accessed by only an authorized person.
+	\item Integrity: Integrity assures that the data or information system can be trusted. Ensures that it is edited by only authorized persons and remains in its original state when at rest.
+	\item Availability: Data and information systems are available when required.
+\end{itemize}
+
+\subsection{Data Utility}
+The challenge of data privacy is to utilize data while protecting individual's privacy preferences \& their personally identifiable information, where including:
+\begin{itemize}
+	\item Identity: 
+		\begin{enumerate}
+			\item Direct identifiers: attributes that explicitly identify individuals
+			\item Quasi-identifiers: attributes that in combination with others lead to identification
+		\end{enumerate} 
+	\item Sensitive attributes: Attributes that individuals are not willing to disclose, such as salary, health, religion\dots
+	\item Relationship
+\end{itemize}
+\subsection{Data Publishing and Privacy Breach}
+\begin{center}\includegraphics[width=15cm,keepaspectratio]{data_publish}\end{center}
+\begin{itemize}
+	\item Each contributor: provide data about themself
+	\item Curator: collects data and releases them in a certain form
+	\item Recipient: uses the released data for analysis
+\end{itemize}
+The objective is the recipient gets useful data while the privacy of the contributors are protected. However, any information released by the data curator can potentially be exploited by the adversary (opponent) from direct identifiers to quasi-identifiers so that a modified version of the data is needed, where the contributors' privacy is “adequately” protected and the published data is somewhat useful for its intended purposes. It leads to two issues:
+\begin{itemize}
+	\item privacy principle: what do we mean by “adequately” protected privacy?
+	\item modification method: how should we modify the data to ensure privacy while maximizing utility?
+\end{itemize}
+
+\subsection{Solutions}
+\subsubsection{k-Anonymity (Sweeney 2002)}
+suppose that we have a table and we hide the direct identifier "Name"
+\begin{center}
+	\begin{tabular}{|c|c|c|c|}
+		\hline
+		Name & Age & ZIP & Disease \\
+		\hline
+		Andy & 20 & 1000 & flu \\
+		Bob  & 30 & 20000 & dyspepsia\\
+		Cathy & 40 & 30000 & pneumonia \\
+		Diane & 50 & 40000 & gastritis\\
+		\hline
+	\end{tabular}
+	$\rightarrow$
+	\begin{tabular}{|c|c|c|}
+		\hline
+		Age & ZIP & Disease \\
+		\hline
+		20 & 1000 & flu \\
+		30 & 20000 & dyspepsia\\
+		40 & 30000 & pneumonia \\
+		50 & 40000 & gastritis\\
+		\hline
+	\end{tabular}	
+\end{center}
+But eliminating names is not enough due to an adversary may identify patients by Age and ZIP. Hence k-anonymity is used that each individual in a dataset is indistinguishable from $k-1$ others, with respect to their quasi-identifiers (Age, ZIP). The value of k represents the minimum number of individuals that can be grouped together into a cluster. The higher the value of k, the more individuals are included in each cluster, and the more protection is provided against re-identification attacks. For example if we apply 2-anonymity:
+\begin{center}
+	\begin{tabular}{|c|c|c|}
+		\hline
+		Age & ZIP & Disease \\
+		\hline
+		20 & 1000 & flu \\
+		30 & 20000 & dyspepsia\\
+		40 & 30000 & pneumonia \\
+		50 & 40000 & gastritis\\
+		\hline
+	\end{tabular}
+	$\rightarrow$
+	\begin{tabular}{|c|c|c|}
+		\hline
+		Age & ZIP & Disease \\
+		\hline
+		(20,30) & (10000,20000) & flu \\
+		(20,30) & (10000,20000) & dyspepsia\\
+		(40,50) & (30000,40000) & pneumonia \\
+		(40,50) & (30000,40000) & gastritis\\
+		\hline
+	\end{tabular}
+\end{center}
+The general approaches are:
+\begin{enumerate}
+	\item Identify the attributes (Quasi-identifiers) that the adversary may know
+	\item Divide tuples in the table into groups of sizes at least k
+	\item Generalize the QI values of each group to make them identical
+\end{enumerate}
+However, k-anonymity was found to be vulnerable - it says nothing about the remaining attributes, where disclosure of sensitive attributes is possible, for example what if:
+\begin{center}
+	\begin{tabular}{|c|c|c|}
+		\hline
+		Age & ZIP & Disease \\
+		\hline
+		(20,30) & (10000,20000) & flu \\
+		(20,30) & (10000,20000) & flu\\
+		\hline
+	\end{tabular}
+\end{center}
+Then after a few permutations, it must be flu. Also, an adversary can use external information, such as information available on social media or public records, to identify individuals in a k-anonymized dataset. For instance, an adversary who knows the date of birth of a specific individual could use that information to narrow down the possible identities of the individual within the k-anonymized group.
+
+\subsubsection{l-Diversity (Machanavajjhala et al. 2006)}
+Hiding in a group of k (Quasi-identifiers) is not sufficient, the group should have a diverse set of sensitive values. l-Diversity not only provided functionalities of the k-anonymity, but also, each group has at least l “well-represented” sensitive values.\\
+Still there are vulnerabilities:
+\begin{itemize}
+	\item Background knowledge attack: male is less likely to have breast cancer and more likely to have diabetes
+	\item Skewness attack: l-diversity does not consider overall data distribution. For example, suppose you know that HIV has 1\% weight in the population, if one class or group has many HIVs, each person has a large likelihood to being considered as having HIV
+	\item Similarity attack: l-diversity does not consider semantics of sensitive values: if the salary values in each group are very similar (e.g., \$50,000 and \$51,000)
+\end{itemize}
+
+\subsubsection{t-Closeness}
+An equivalent class is said to have t-closeness if the distance between the distribution of a sensitive attribute in this class and the distribution of the attribute in the whole table is no more than a threshold t. Moreover, a table is said to have t-closeness if all equivalence classes have t-closeness.\\
+In other words, t-closeness ensures that the distribution of sensitive attribute values in each equivalence class is similar to the distribution of sensitive attribute values in the entire table and the threshold value t determines the level of similarity required for t-closeness to hold, where a smaller value of t (they are very close) requires a higher level of similarity and provides stronger privacy guarantees, but may also result in a higher level of data distortion.
+\subsection{Differential Privacy}
+In general, we should only publish information that does not highly depend on any particular individual
+\subsubsection{Randomized Algorithms}
+Differential confidentiality is a process that introduces randomness into the data, for example, throw a coin, if it is the head, then you answer the question faithfully, otherwise, if it is tail, throw the coin again, and answer yes if it is head, false otherwise.\\
+The confidentiality arises from the refutability of the individual responses, as individual's deniability is provided via the randomization.\\
+
+\noindent We can enhance the differential privacy further by modifying the data came out from the randomized algorithm. Suppose we have a randomized algorithm $\mathcal{A}$, it satisfies $\epsilon$-differential privacy, if and only if, any two neighboring datasets $\mathcal{D}$ and $\mathcal{D'}$ that for all possible output $\mathcal{O}$:
+\begin{equation}
+	Pr(\mathcal{A}(\mathcal{D}) = \mathcal{O}) \leq exp(\epsilon) \times Pr(\mathcal{A}(\mathcal{D'}) = \mathcal{O})
+\end{equation}
+where the definition of neighboring datasets is just that wwo datasets $\mathcal{D}$ and $\mathcal{D'}$, such that $\mathcal{D'}$ can be obtained by changing one single tuple in $\mathcal{D'}$\\
+
+\noindent The main idea is the output of the algorithm does not highly depend on any particular tuple in the input, where the attacker cannot take advantages of.
+
+\subsubsection{Laplace mechanism}
+Another choice to differential the privacy is to manually adding noise to the dataset. We pick Laplace distribution over normal distribution:
+\begin{itemize}
+	\item Robustness: Laplace noise is more robust to outliers than normal noise
+	\item Privacy guarantee: The amount of Laplace noise added to the data can be easily adjusted to achieve a desired level of privacy guarantee
+	\item Simple implementation: The Laplace distribution is simpler to sample from than the normal distribution, since choosing the appropriate variance for the normal distribution can be challenging
+	\item Post-processing properties: Adding Laplace noise to a function's output maintains differential privacy under post-processing. This means that the privacy guarantee holds even if the noisy output is further processed or analyzed. Normal noise does not have this post-processing property.
+\end{itemize}
+One typical practice is adding Laplace (Lap($\lambda$)) noise with $\lambda$ = $\frac{\Delta f}{\epsilon}$ or $\frac{1}{\epsilon}$ before releasing the number of diabetes patients in $\mathcal{D}$, where $\epsilon$ is obtain in the above section. However, what does $\Delta f$ and 1 come from?\\
+
+\noindent they are the sensitivity for different cases, where sensitivity captures how much one person's data can affect output. 
+\begin{itemize}
+	\item $\Delta f$, is the sensitivity for function which can be calculated by
+	\begin{equation*}
+		\Delta f = max(|f(\mathcal{D}) - f(\mathcal{D'}))|)
+	\end{equation*}
+	\item 1, is the sensitivity for counting query, since the definition of the neighboring datasets
+\end{itemize}
+
+\section{Data Quality Management}
+\subsection{The Three Worlds Vision}
+\begin{itemize}
+	\item Real World (RW): the physical world that we can perceive through our senses, including the natural environment, buildings, objects, and people
+	\item Virtual World (VW): computer-generated environment that simulates aspects of the real world or an imaginary world, for example, video games, social media platforms
+	\item Perceptual World (PW): the world as it is perceived by an individual, where it is unique to each individual, as it is influenced by personal experiences, biases, and beliefs
+\end{itemize}
+
+\subsection{Data-ism}
+"Data-ism" is a term used to describe the belief that data and algorithms are the most important tools for understanding and making decisions about the world.
+\begin{itemize}
+	\item High Dimensionality: Every piece of data is a point in a high-dimensional data space.
+	\item Sparsity: In a Problem Space, the Data Space is always sparse.
+	\item Uniqueness:In a high-dimensional data space, every data point is an outlier.
+	\item Relevance Connectivity: Data is about relationships, data is understood as a graph (network), data is expressed as matrices.
+\end{itemize}
+
+\subsection{Data Governance vs. Data Management}
+"Governance" is the strategic task of setting the organization's goals, direction, limitations and accountability frameworks; whereas "Management" is the allocation of resources and overseeing the day-to-day operations of the organization. \\
+More intuitively, Governance determines the "What?" - what the organisation does and what it should become in the future. On the other hand, Management determines the "How?" - how the organisation will reach those goals and aspirations.
+\subsection{DQ Related Computational Approaches}
+\begin{itemize}
+	\item Defining and enforcing data constraints: by integrity rules, for examples, Functional dependency (FD), conditional functional dependency (CFD) and probabilistic CFP
+	\item Doing entity resolution effectively and efficiently: Linking entities based on similarity, for data integration and duplicate removal
+	\item Managing missing values and uncertain data: Data imputation (estimate missing values in a dataset), Managing data with probabilistic values (probabilistic databases)
+	\item Data provenance (a.k.a. data lineage) 
+\end{itemize}
+
+\subsection{Impact of Data Quality}
+\begin{itemize}
+	\item Business decisions: Poor data quality can lead to incorrect business decisions that can result in financial losses or missed opportunities.
+	\item Customer satisfaction: Poor data quality can negatively affect customer satisfaction. 
+	\item Regulatory compliance: Data quality is essential for regulatory compliance.
+	\item Reputation (Organizational Mistrust): Poor data quality can also negatively impact an organization's reputation.
+	\item Impedes Re-engineering
+\end{itemize}
+\subsection{Data Quality Dimensions}
+Integrity, Accuracy, Completeness, Currency, Representational Consistency, Accessibility, Reliability \& Trust
+\subsection{Maintaining Data Integrity}
+\begin{itemize}
+	\item Static Constraints:
+		\begin{enumerate}
+			\item True for the lifetime of the database
+			\item Control the meaning of data
+			\item Specify the relationships between data
+		\end{enumerate}
+	\item Dynamic Constraints
+		\begin{enumerate}
+			\item True for the database operations
+			\item Control the transitions between “database snapshots” - states of database
+			\item Specify the legal usage of data
+		\end{enumerate}
+\end{itemize}
+Good DB design allows RDBMS to enforce integrity constraints ... but cannot be taken for granted in real life for example, Key dependency (uniqueness constraint), Inclusion dependency (referential integrity), Functional dependency, Domain constraints
+
+\subsection{Accuracy}
+The closeness between a value v and a value v' considered as the correct representation of the phenomenon that v aims to represent
+\subsection{Completeness}
+defined as the sufficiency of data for the task at hand
+\subsubsection{Schema Completeness}
+Models may have problems:
+\begin{itemize}
+	\item Phenomena in the model that are not in the application domain
+	\item Phenomena in the application domain that are not in the model
+\end{itemize}
+For example, a healthcare data model that does not include all relevant medical conditions
+\subsubsection{Column Completeness}
+Measure of missing values in a column (tuple)
+\begin{itemize}
+	\item Does not exist
+	\item Exists but missing
+	\item Unknown if exists
+\end{itemize}
+\subsubsection{Population Completeness}
+Missing values with respect to a reference, for example, The number of registered residents in the city council of
+Springfield are 6,000,000, however, a company keeps a record of residents and has a current population (r) of 5,400,000. Thus, Population Completeness $C(r) = \frac{|r|}{ref(r)} = 0.9$
+\subsubsection{Completeness and the World}
+\begin{itemize}
+	\item Closed World Assumption (2-value logic):
+		\begin{itemize}
+			\item NULLS present: Data is known to be incomplete and incompleteness can be measured
+			\item NULLS absent: Data is complete
+		\end{itemize}
+	\item Open World Assumption (3-value logic): 
+		\begin{itemize}
+			\item NULLS present: Data is known to be incomplete and incompleteness cannot be measured accurately
+			\item NULLS absent: Data can (has possibility) be incomplete, but it is unknown what is missing ... need a reference table
+		\end{itemize}
+\end{itemize}
+\subsubsection{Currency}
+\begin{itemize}
+	\item Currency: How promptly data is updated
+	\item Volatility: Frequency with which the data vary in time
+	\item Timeliness: How current the data are for the task at hand
+\end{itemize}
+Lack of consistency is the result of violation of integrity constraints
+\subsubsection{Presentation Issues}
+\begin{itemize}
+	\item Interface design
+	\item Data entry validation
+	\item Training of operators
+\end{itemize}
+\subsubsection{Many More DQ Dimensions}
+\begin{center}\includegraphics[width=15cm,height=10cm,keepaspectratio]{more_dq_dim}\end{center}
+\subsection{Data Life Cycle}
+Data Creation $\rightarrow$ Data Acquisition $\rightarrow$ Data Integration $\rightarrow$ Data Utilization $\rightarrow$ (new) Data Requirements $\rightarrow$ Data Creation $\rightarrow$ \dots
+\subsection{Four basic Steps of Data Governance}
+\subsubsection{Recognize the problem}
+The problems:
+\begin{itemize}
+	\item Data Acquisition:
+		\begin{enumerate}
+			\item Data entry errors, poor input validation, lack of user training
+			\item Character recognition in document management systems
+			\item Performance of RFID (Radio Frequency Identification) readers
+			\item Dealing with ambient noise in sensor network communication
+		\end{enumerate}
+	\item Data Integration:
+		\begin{enumerate}
+			\item Differences in format
+			\item Structural (schema) and semantic (constraints, values) mismatches
+			\item Privacy preservation, access control
+			\item Error propagation
+			\item Attribution, audit, tracking, lineage
+		\end{enumerate}
+	\item Data Utilization:
+		\begin{enumerate}
+			\item Informational overload/relevance/usability
+			\item Real time analytics, business intelligence
+			\item Data mining \& statistical (un)truths
+			\item Privacy \& trust
+			\item Tracing and Tracking
+		\end{enumerate}
+\end{itemize}
+where the business analysts would interest in organisational solutions; solution architects would interest in architectural solutions; database experts/ statisticians would interest in computational solutions. So how address above problems:
+\begin{itemize}
+	\item Organisational solutions: Development of data quality objectives for the organization and strategies to establish the people, processes, policies, and standards required to manage and ensure the data quality objectives are met.
+	\item Architectural solutions: The technology landscape required to deploy developed data quality management processes, standards and policies
+	\item Computational solutions: Effective and efficient tools \& techniques required to meet data quality objectives.
+\end{itemize}
+\subsubsection{Measure its costs}
+Each error is a cost:
+\begin{itemize}
+	\item Quantitative analysis: 
+		\begin{itemize}
+			\item How much is each error costing the organization?
+			\item How much will the organization save if the errors are eliminated (reduced)
+		\end{itemize}
+	\item Qualitative Analysis:
+		\begin{itemize}
+			\item Any low frequency but high impact errors?
+			\item Errors to be dealt with passively or proactively?
+		\end{itemize}
+\end{itemize}
+
+\subsubsection{Devise strategy for improvement}
+Design some strategies to assure data quality problems for situations such as merging legacy databases. Moreover, Use an epmo - errors per million opportunities (a.k.a. DPMO - Defects per Million Opportunities) table to compare the error control situation with a baseline.\\
+Strategy for improvement (short term):
+\begin{itemize}
+	\item Define metrics and its relationship to business impact to identify which data to improve
+	\item Produce baseline (epmo)
+	\item Use same metric (periodically/real time) to measure change from baseline
+	\item Sustain improvements through ongoing monitoring
+\end{itemize}
+Strategy for improvement (long term):
+\begin{itemize}
+	\item Establish process owner and management team
+	\item Describe process qualitatively and understand requirements
+	\item Establish measurement system
+	\item Establish process control and conformance to requirements
+	\item Identify improvement opportunities
+	\item Select opportunities and set objectives regarding each
+	\item Make and sustain improvements
+\end{itemize}
+\subsubsection{Aim towards data governance maturity}
+Using Data Governance Maturity Model (DGM Model)
+
+\section{Advanced Database Applications}
+\subsection{Key Value - The smallest semantic unit of Big Data}
+[key, value] is a minimum semantic unit representing an elementary fact, and each [key, value] is unique, and with all key values, we can draw a graph. Key-Value stores:
+\begin{itemize}
+	\item Data model: (key, value) pairs
+	\item Operations: Insert(key, value), Fetch(key), Update(key), Delete(key)
+	\item Some allow (non-uniform) columns within value
+	\item Some allow Fetch on range of keys
+\end{itemize}
+
+\subsection{Big Data Applications}
+\subsubsection{Connecting Dots: From Small to Big}
+Finding meaningful patterns and insights from vast amounts of data, as big data often consists of massive amounts of complex, unstructured, and diverse data that can be difficult to process and make sense of using traditional data analysis methods.
+\subsubsection{Discovering Specifics: from-big-to-small}
+The difficulty of processing and analyzing vast amounts of data that are often unstructured, diverse, and complex, for example, given a data set, how do we find outliers, predict trends, provide summaries, and give explanations?
+
+\subsubsection*{Dashboard Technology}
+The use of software tools and applications to create visual representations of data and information in a concise and easily understandable format. For examples, Opinion Search Engine, Online learning System, UQ-AI-ICU System\dots \\
+Features of Dashboard Technology:
+\begin{itemize}
+	\item Self explanatory
+	\item Real-time \& correlated Drivers
+	\item Drill-down hierarchical structures
+	\item Integrated Components
+\end{itemize}
+
+\subsubsection{Inferencing: knowing and unknown}
+Uncovering hidden connections, patterns, and insights within large and complex datasets. In other words, it's the problem of inferencing or making inferences from the available data to discover new and valuable information.
+
+\subsection{Network Science is a Foundation of Big Data Studies}
+Network science focuses on the analysis and understanding of complex systems composed of interconnected entities, where the relationships and interactions between the entities are represented as a network or a graph.\\
+In the context of big data, networks can represent various types of relationships, such as social networks, communication networks, transportation networks, and more. By representing data as networks, network science provides a powerful framework for analyzing and extracting meaningful insights from large and interconnected datasets
+\subsubsection{Objectives of Network Science}
+\begin{itemize}
+	\item Ideas of Data Science are used in Network Science
+	\item Concepts in Information Networks are in Network Science
+	\item Algorithms on Computing Complex Networks
+	\item Applicability of Network Algorithms
+\end{itemize}
+
+\subsubsection{Information Networks}
+Information Network is a representation of physical, biological, and social phenomena leading to predictive models of these phenomena. Moreover, it is used to improve the predictability of the engineering design of complex networks.
+
+\subsubsection{Scale-free Networks}
+A network is called scale-free if the characteristics of the network are independent of the size of the network. Specifically, a scale-free network is a network whose degree distribution follows a power law, at least asymptotically, where $P(k) \approx k^{-\gamma}$, typically, $2 < \gamma < 3$. That is the scale-free property is independent of the absolute size of the network, whether the network has 100 nodes or 1,000,000 nodes. So that means when the network grows, the underlying structure remains the same.
+\subsubsection{Types of Networks}
+\begin{itemize}
+	\item Centralized
+	\item Decentralized
+	\item Distributed
+\end{itemize}
+\begin{center}\includegraphics[width=15cm,height=10cm,keepaspectratio]{networks}\end{center}
+
+\subsubsection{How are Scale-Free Networks Generated}
+Generative Model of a Scale-Free Network: How are the Hub Nodes (highly connected nodes) generated?
+\begin{itemize}
+	\item Growth: The new nodes keep coming
+	\item Preferential Attachment: A new coming point is free to join into the network with other nodes in the
+	network, but it inclines to link with the highly connected points. Specifically, as nodes acquire more connections, their attractiveness increases, and they are more likely to receive additional connections.
+\end{itemize}
+\textit{Why does rich get richer?}\\
+The preferential attachment mechanism captures the idea that nodes that are already well-connected have a higher probability of gaining new connections, where this leads to a positive feedback loop, where nodes with a few initial connections have an advantage in attracting new connections.\\
+
+\noindent \textit{How is Power Law emerged?}\\
+The preferential attachment process, where new nodes preferentially connect to highly connected nodes, leads to the emergence of a power law degree distribution. The power law distribution emerges because the probability of a new connection to a node is proportional to its existing degree. This leads to a few nodes with very high degrees and many nodes with lower degrees, following a power law relationship.
+
+\subsection{Data Networks: What are we computing?}
+Network Centrality, Network Modularity, Network Reachability, Ranking, Similarity, Causality, Correlation, Outlier, Small World (Six Degree Separation), Ontology, Trajectory, Graph Embedding
+
+\subsubsection{Centrality}
+\begin{center}\includegraphics[width=15cm,height=10cm,keepaspectratio]{centrality}\end{center}
+The Degree centralization of the graph G is as follows:
+\begin{equation*}
+	C_{D}(v) = deg(v)
+\end{equation*}
+\begin{equation}
+	C_{D}(G) = \frac{\sum_{|V|}^{i=1}[C_{D}(n^*) - C_{D}(v_{i})]}{H}
+\end{equation}
+where, $C_{D}(n^*)$ is the node with the highest degree, H is the quantity, so when the graph X contains one central node to which all other nodes are connected (a star graph), and in this case ${\displaystyle H=(n-1)\cdot ((n-1)-1)=n^{2}-3n+2}$, where $n=|V|$\\
+
+\noindent The Closeness centrality is as follows:\\
+Closeness was defined by Alex Bavelas (1950) as the reciprocal of the farness:
+\begin{equation}
+	C_{B} (v) = [\sum_{u} d(u, v)]^{-1}
+\end{equation}
+where d(u,v) is the distance between vertices u and v
+
+\subsection{NoSQL Technology}
+\begin{itemize}
+	\item Cloud Platform: a viable alternative to relational databases operating on cluster servers (a group of interconnected servers that work together to provide computing resources and services)
+	\item No Schema: different types of data is collected, stored, accessed without a Schema
+	\item Data Fusion: a data integration technique for multi-source data
+	\item Flexible Access: A query model accessing data without using traditional SQL
+\end{itemize}
+\subsection{NoSQL Languages}
+\begin{itemize}
+	\item To store objects using key-values
+	\item To add/delete/query massive arrays and still allow for persistence and fault tolerance.
+	\item To implement large data query on MapReduce framework, for example, sql queries can be implemented by a Javascript function that runs against every item in the database
+\end{itemize}
+*The MapReduce framework is a programming model and software framework used for processing and generating large datasets in a distributed computing environment. It was introduced by Google and popularized by their implementation in Apache Hadoop. The MapReduce model simplifies the parallel processing of large-scale data by dividing the computation into two main stages: the Map stage and the Reduce stage.
+
+\subsection{NoSQL Systems}
+\begin{itemize}
+	\item CouchDB - a document-oriented database that can be queried and indexed in a MapReduce fashion using JavaScript. CouchDB also offers incremental replication with bi-directional conflict detection and resolution.
+	\item MongoDB - a scalable, high-performance, open source, document- oriented database system.
+	\item Hadoop and HBase - The Apache Hadoop project develops open- source software for reliable, scalable, distributed computing. HBase is the Hadoop database system. It supports random, real-time read/write access to “Big Data.”
+\end{itemize}
+
+\subsection{Row vs Column Data Storages}
+Why Row?
+\begin{itemize}
+	\item Efficient when many columns of a single row are required at the same time, and when row-size is relatively small, as the entire row can be retrieved with a single disk seek.
+	\item Efficient when writing a new row if all the row data is supplied at the same time, as the entire row can be written with a single disk seek in row-oriented storage.
+	\item Well-suited for OLTP-like workloads which are more heavily loaded with interactive transactions.
+\end{itemize}
+Why Column?
+\begin{itemize}
+	\item Efficient on aggregation operation over many rows but only for a notably smaller subset of all columns of data, because reading that smaller subset of data can be faster than reading all data.
+	\item Efficient when inserting new values of a column for all rows at once, because that column data can be written efficiently and replace old column data without touching any other columns for the rows.
+	\item Well-suited for OLAP-like workloads (e.g., data warehouses) which typically involve a smaller number of highly complex queries over all data (possibly terabytes).
+\end{itemize}
+
+
+% SEP between notes and questions
+\section{Good Questions}
+\subsection{Minterm Predicate}
+\begin{center}\includegraphics[width=15cm,height=10cm,keepaspectratio]{minterm_question}\end{center}
+Question: Generate a correct horizontal fragmentation using minterm predicates:\\
+Intuitively, this horizontal fragmentation is incorrect, since the record with SAL = 30000 would not be included (violates completeness). To fix it:
+\begin{enumerate}
+\item specify input: input is a set of simple predicates, in this question, the predicates P is \{$p_{1}$: SAL $>$ 30000, $p_{2}$: SAL $<$ 30000\}
+\item enumerate all possible minterm predicates $M_{i}$: P = \{$p_{1}$: SAL $>$ 30000, $\neg p_{1}$: SAL $\le$ 30000, $p_{2}$: SAL $<$ 30000, $\neg p_{2}$: SAL $\ge$ 30000\} \begin{itemize} \item $M_{1}: SAL > 30000 \cap SAL < 30000$ \item $M_{2}: SAL > 30000 \cap SAL \ge 30000$ \item $M_{3}: SAL \le 30000 \cap SAL < 30000$ \item $M_{4}: SAL \le 30000 \cap SAL \ge 30000$ \end{itemize}
+\item eliminate useless ones: so we leftover with $M_{2}: SAL > 30000$ and $M_{3}: SAL < 30000$ and $M_{4}: SAL = 30000$
+\end{enumerate}
+\subsection{After a relation R is fragmented correctly, how to insert a new tuple into R or update an existing tuple}
+If predicates are not on the primary key, check all the fragments to make sure the primary key does not exist, then compare the value with predicates and insert it into the right fragment.
+\subsection{Transfer the following query into a reduced query on fragments and determine which is better}
+Fragments:
+\begin{center}\includegraphics[width=5cm,keepaspectratio]{project_frag}\end{center}
+\begin{center}\includegraphics[width=5cm,keepaspectratio]{asg_frag}\end{center}
+Query:
+\begin{center}\includegraphics[width=15cm,keepaspectratio]{query}\end{center}
+Step1: using fragments to localise query\\
+\begin{verbatim}
+SELECT RESP, BUDGET
+FROM PROJ1 U PROJ2, ASG1 U ASG2 U ASG3
+WHERE ASG.PNO = PROJ.PNO AND PNAME = "CAD/CAM"
+\end{verbatim}
+Step2: reducing query by push down the projection and selection\\
+We can first list all combinations:
+\begin{itemize}
+\item \textcolor{blue}{PROJ1, ASG1 $\rightarrow \neg \varnothing$}
+\item PROJ1, ASG2 $\rightarrow \varnothing$
+\item PROJ1, ASG3 $\rightarrow \varnothing$
+\item PROJ2, ASG1 $\rightarrow \varnothing$
+\item \textcolor{blue}{PROJ2, ASG2 $\rightarrow \neg \varnothing$}
+\item \textcolor{blue}{PROJ2, ASG3 $\rightarrow \neg \varnothing$}
+\end{itemize}
+\begin{verbatim}
+SELECT RESP, BUDGET
+FROM PROJ1 U PROJ2, ASG1 U ASG2 U ASG3
+WHERE ASG1.PNO = PROJ1.PNO AND ASG2.PNO = PROJ2.PNO 
+	AND ASG3.PNO = PROJ2.PNO AND PNAME = "CAD/CAM"
+\end{verbatim}
+Overall, the reduced query is better. Although the same computation, reduced query can support parallel computation and eliminate unnecessary work.
+
+\section{2PC Failure Handling}
+A prepare message is sent by the coordinator to all participants in the distributed transaction to initiate the first phase of the protocol.
+\begin{itemize}
+	\item \textit{A subordinate site for T fails before receiving a prepare message:} since the coordinator will not receive any message from the subordinate, it will abort the transaction once time-out. And the coordinator will instruct all the subordinates which has replied yes to abort, and once subordinate recovered it will check with the coordinator, which will send the default abort message and the sub transaction will also be aborted.
+	\item \textit{A subordinate site for T fails after receiving a prepare message but before making a decision: } The situation is the same as above, since the subordinate has not yet made a decision so that no message has been sent to the coordinator. Follow the same process above.
+	\item \textit{The coordinator site for T fails before sending a prepare message: }Since there is no prepare, commit or abort log record, T can be aborted and undone by it self, and an end log record written. Since the coordinator did not send the prepare message before it crashed, the subordinates may abort once time-outed.
+	\item \textit{The coordinator site for T fails after writing an abort log record but before sending any further messages to its subordinates: }since the subordinates cannot abort only by themself after voting yes so that we actually need a 3PC to handle this issue. 3PC is more robust than 2PC, as it can handle situations where a node fails during the protocol. However, 3PC requires more messages to be exchanged between the nodes, which can result in increased overhead and latency. Overall, if at any point during the protocol a participant fails to respond or becomes unreachable, the coordinator can abort the transaction under 3PC.\begin{enumerate}
+		\item can-commit phase: In this phase, the coordinator sends a "can-commit" message to all participants to determine whether they can commit the transaction. Each participant responds with either a "yes" or a "no" message. If any participant responds with a "no" message, the coordinator aborts the transaction.
+		\item pre-commit phase: In this phase, the coordinator sends a "pre-commit" message to all participants that responded with a "yes" message in the previous phase. The participants then perform the necessary actions to prepare for the commit.
+		\item commit phase:  In this phase, the coordinator sends a "commit" message to all participants that responded with a "yes" message in the first phase. Upon receiving the "commit" message, the participants perform the final commit of the transaction.
+	\end{enumerate}
+\end{itemize}
+
+\section{What are the first three cuboids that should be materialized in order to minimize total query cost, and why?}
+given a lattice cuboids like this with frequency distribution of group-by queries:\{PLT (0.05), PL (0.25), PT (0.15), LT (0.1), P (0.2), L (0.1), L, (0.1), $\emptyset$ (0.05)\}
+\begin{center}\includegraphics[width=15cm,height=10cm,keepaspectratio]{q_lattice}\end{center}
+Let's start with the first one:\\
+the first one should always just be the fact table (the whole table), since we need that to answer all possible queries. In this case, including group by PLT (whole dimensions)\\
+
+\noindent To continue with the second one, we need to begin to calculate the total benefits for materialising and we want the one with he most benefits:\\
+\indent The candidates are \{PL, PT, LT, P, L, T, $\emptyset$\} and lets start with PL to show how to calculate its benefit. 
+\begin{equation*}
+	benefit = (previous - current) * freq
+\end{equation*}
+since PL can also cover P, L, $\emptyset$\:
+\begin{table}[ht]
+	\centering
+	\begin{tabular}{|c|c|c|c|c|}
+	\hline
+	\textbf{Queries} & \textbf{Pervious} & \textbf{Current} & \textbf{Freq} & \textbf{Benefit} \\
+	\hline
+	PL & 10000 & 5000 & 0.25 & 1250 \\
+	\hline
+	P & 10000 & 5000 & 0.2 &  1000\\
+	\hline
+	L & 10000 & 5000 & 0.1 & 500\\
+	\hline
+	$\emptyset$ & 10000 & 5000 & 0.05 & 250\\
+	\hline
+	\end{tabular}
+\end{table}	\\
+Hence, the total benefits for PL will be 1250 + 1000 + 500 + 250 = 3000\\
+
+\noindent Note that, the Pervious stands for the cost you can get it from the collection that has been materialised, here since we only have PLT materialised so that to get any cuboid we need PLT's cost. Current stands for the current cost after materialization, since we are calculate the benefit after materializing PL, the current cost will always be 5000.\\
+
+\noindent By following that same process, the rest candidates will be (candidates : total benefit) \{PL : 3000, PT : 1000, LT : 2100, P : 2125, L : 1455, T : 1380,  $\emptyset$ : 499.95\}\\
+Therefore, the second cuboid needs to be materialized is PL, given that it produces the most benefits.\\
+
+\noindent how about the third one?\\
+Now we have decided to materialize PLT and PL, so the candidates for the thrid cuboid to be materialized are \{PT, LT, P, L, T, $\emptyset$\}. Let's make another example based on PT.\\
+since PT can also cover P, T, $\emptyset$\
+\begin{table}[ht]
+	\centering
+	\begin{tabular}{|c|c|c|c|c|}
+	\hline
+	\textbf{Queries} & \textbf{Pervious} & \textbf{Current} & \textbf{Freq} & \textbf{Benefit} \\
+	\hline
+	PT & 10000 & 8000 & 0.15 & 300 \\
+	\hline
+	P & 5000 & 8000 & 0.2 &  0\\
+	\hline
+	T & 10000 & 8000 & 0.1 & 200\\
+	\hline
+	$\emptyset$ & 5000 & 8000 & 0.05 & 0\\
+	\hline
+	\end{tabular}
+\end{table}	\\
+the total benfit is 300 +0 + 200 + 0 = 500\\
+
+\noindent Note interestingly, why the pervious for P and $\emptyset$ are 5000 instead of 10000. That is because we also have PL been materialized, and PL is capable of generating P and L, and PL (5000) costs less than PLT (10000), so we intend to use it instead.\\
+
+\noindent after the processes, LT should be chosen.
+
+\end{document}
